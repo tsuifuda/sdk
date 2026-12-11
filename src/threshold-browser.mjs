@@ -1,3 +1,4 @@
+import { signThresholdSharingRequest } from "./threshold-sharing-request.mjs";
 import { prepareThresholdDeviceShare } from "./threshold-share-device.mjs";
 import { p256 } from "@noble/curves/nist.js";
 import { bytesToHex, hexToBytes } from "@noble/curves/utils.js";
@@ -280,6 +281,15 @@ export function createThresholdBrowserStore(factory = globalThis.indexedDB) {
     },
     async unlock(device, credentials) {
       return (await devices.prepareUnlock(device))(credentials);
+    },
+    async prepareSharingSigner({ vaultId, deviceId }) {
+      const row = await run(factory, "readonly", table => table.get(keyFor(vaultId, deviceId)));
+      if (!row?.receiver) throw Error("Threshold receiver is not enrolled in this browser");
+      return {
+        enrollment: [row.proofKey, row.receiver.recipientPublic],
+        sign: (scope, action, data) => signThresholdSharingRequest(row.privateKey,
+          { ...scope, action, vaultId, deviceId, data }),
+      };
     },
     async prepareShare({ vaultId, deviceId }, verifiedRecipient, senderKey) {
       const row = await run(factory, "readonly", table => table.get(keyFor(vaultId, deviceId)));
