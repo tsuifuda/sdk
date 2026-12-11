@@ -51,8 +51,9 @@ export function createThresholdSharingClient({ origin = globalThis.location?.ori
         return send("share", [p.deviceId, p.recipientPublic, sender.publicKey, p.newPublicShare, p.enc, p.ct]);
       };
     },
-    async prepareReceive(device) {
+    async prepareReceive(device, expectedEpoch) {
       const { send, epoch } = await scope(device);
+      if (expectedEpoch !== undefined && epoch !== expectedEpoch) throw Error("Sharing and Relay generations differ");
       const { packet, sender } = await send("delivery");
       if (packet?.epoch !== epoch || packet.vaultId !== device.vaultId || packet.deviceId !== device.deviceId) {
         throw Error("Invalid sharing delivery");

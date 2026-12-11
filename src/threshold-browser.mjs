@@ -1,3 +1,5 @@
+import { prepareThresholdOwnerInstall } from "./threshold-owner-setup.mjs";
+import { readPasskeyPrf } from "./passkey.mjs";
 import { signThresholdSharingRequest } from "./threshold-sharing-request.mjs";
 import { prepareThresholdDeviceShare } from "./threshold-share-device.mjs";
 import { p256 } from "@noble/curves/nist.js";
@@ -282,6 +284,23 @@ export function createThresholdBrowserStore(factory = globalThis.indexedDB) {
     async unlock(device, credentials) {
       return (await devices.prepareUnlock(device))(credentials);
     },
+    async prepareOwnerInstall({ vaultId, deviceId }, reference, backup, recoveryKey) {
+      const key = keyFor(vaultId, deviceId);
+      const row = await run(factory, "readonly", table => table.get(key));
+      if (!row?.receiver || row.epoch !== 0 || row.protectedShare || reference?.vaultId !== vaultId) {
+        throw Error("Owner installation requires a new local device");
+      }
+      const epoch = reference.epoch, publicShare = reference.publicShare;
+      return prepareThresholdOwnerInstall({ ...reference }, backup, recoveryKey, async (raw, credentials) => {
+        const salt = crypto.getRandomValues(new Uint8Array(32));
+        const prf = new Uint8Array(await readPasskeyPrf({ id: row.credentialId, salt }, credentials));
+        try {
+          const protectedShare = await protectThresholdShareWithPrf({ vaultId, deviceId, credentialId: row.credentialId, epoch },
+            raw, salt, prf);
+          return await commitReplacement(factory, key, row.proofKey, 0, epoch, publicShare, protectedShare);
+        } finally { prf.fill(0); }
+      });
+    },
     async prepareSharingSigner({ vaultId, deviceId }) {
       const row = await run(factory, "readonly", table => table.get(keyFor(vaultId, deviceId)));
       if (!row?.receiver) throw Error("Threshold receiver is not enrolled in this browser");
@@ -375,6 +394,14 @@ export function createThresholdBrowserClient({ fetcher = globalThis.fetch, devic
     },
     // Call before enabling the button. The returned function starts the one
     // WebAuthn ceremony directly from the button's user gesture.
+    async prepareSharedOpen(device, sharingClient) {
+      const [{ subject, epoch }, localEpoch] = await Promise.all([identity(), devices.deviceEpoch(device)]);
+      if (epoch === undefined || epoch < localEpoch) throw Error("Invalid threshold generation");
+      const prepare = epoch === localEpoch
+        ? await devices.prepareUnlock(device)
+        : await sharingClient.prepareReceive(device, epoch);
+      return async credentials => attachSession(await prepare(credentials), subject);
+    },
     async prepareOpen(device, pinnedSender) {
       const [{ subject, epoch }, localEpoch] = await Promise.all([identity(), devices.deviceEpoch(device)]);
       if (epoch === undefined || epoch < localEpoch) throw Error("Invalid threshold generation");
