@@ -1,7 +1,7 @@
 import { bytesToHex } from "@noble/curves/utils.js";
 
 const encoder = new TextEncoder();
-const actions = new Set(["register", "targets", "share", "delivery", "recovery-ready"]);
+const actions = new Set(["register", "targets", "share", "delivery", "recovery-ready", "relay-enroll"]);
 const id = value => typeof value === "string" && /^[a-zA-Z0-9_.-]{1,128}$/.test(value);
 
 export function thresholdSharingRequestMessage(origin, subject, request) {

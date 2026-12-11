@@ -1,4 +1,11 @@
+import { bytesToHex, hexToBytes } from "@noble/curves/utils.js";
 import { createThresholdDeliverySender } from "./threshold-delivery.mjs";
+
+export async function relayEnrollmentCode(proofKey) {
+  if (typeof proofKey !== "string" || !/^04[0-9a-f]{128}$/.test(proofKey)) throw Error("Invalid proof key");
+  const hash = bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", hexToBytes(proofKey))));
+  return hash.slice(0,12).match(/.{4}/g).join("-").toUpperCase();
+}
 
 class SharingError extends Error {
   constructor(status) {
@@ -30,6 +37,10 @@ export function createThresholdSharingClient({ origin = globalThis.location?.ori
     return { signer, send, epoch };
   }
   return {
+    async requestRelayEnrollment(device) {
+      const { signer, send } = await scope(device);
+      return send("relay-enroll", signer.enrollment);
+    },
     async register(device) {
       const { signer, send } = await scope(device);
       return send("register", signer.enrollment);
