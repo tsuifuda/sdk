@@ -301,6 +301,33 @@ export function createThresholdBrowserStore(factory = globalThis.indexedDB) {
         } finally { prf.fill(0); }
       });
     },
+    // Read only enrollment metadata before the click. Start WebAuthn in
+    // that gesture, then recover and store the share without a waiting state.
+    async prepareOwnerPasskey({ vaultId, deviceId }, reference) {
+      const dbKey = keyFor(vaultId, deviceId);
+      const row = await run(factory, "readonly", table => table.get(dbKey));
+      if (!row?.receiver || row.epoch !== 0 || row.protectedShare || reference?.vaultId !== vaultId) {
+        throw Error("Owner installation requires a new local device");
+      }
+      const expected = { ...reference };
+      const { epoch, publicShare } = expected;
+      return async (backup, recoveryKey, credentials) => {
+        if (typeof recoveryKey !== "string" || !/^[a-f0-9]{64}$/.test(recoveryKey) ||
+            backup?.format !== "threshold-offline-device-recovery-v2" || backup.epoch !== epoch || backup.publicShare !== publicShare) throw Error("Invalid recovery inputs");
+        const salt = crypto.getRandomValues(new Uint8Array(32));
+        const prf = new Uint8Array(await readPasskeyPrf({ id: row.credentialId, salt }, credentials));
+        try {
+          const prepared = await prepareThresholdOwnerInstall(expected, backup, recoveryKey, async raw => {
+            const encrypted = await protectThresholdShareWithPrf({ vaultId, deviceId, credentialId: row.credentialId, epoch },
+              raw, salt, prf);
+            return commitReplacement(factory, dbKey, row.proofKey, 0, epoch, publicShare, encrypted);
+          });
+          return await prepared.install();
+        } finally {
+          prf.fill(0);
+        }
+      };
+    },
     async prepareSharingSigner({ vaultId, deviceId }) {
       const row = await run(factory, "readonly", table => table.get(keyFor(vaultId, deviceId)));
       if (!row?.receiver) throw Error("Threshold receiver is not enrolled in this browser");

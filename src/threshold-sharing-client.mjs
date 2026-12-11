@@ -34,6 +34,11 @@ export function createThresholdSharingClient({ origin = globalThis.location?.ori
       const { signer, send } = await scope(device);
       return send("register", signer.enrollment);
     },
+    async requestRecoveryApproval(device) {
+      const { send, epoch } = await scope(device);
+      if (await devices.deviceEpoch(device) !== epoch) throw Error("Restore the current generation on this device first");
+      return send("recovery-ready");
+    },
     async listTargets(device) {
       const { send } = await scope(device);
       return (await send("targets")).targets;
