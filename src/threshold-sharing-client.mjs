@@ -41,6 +41,10 @@ export function createThresholdSharingClient({ origin = globalThis.location?.ori
       const { signer, send } = await scope(device);
       return send("relay-enroll", signer.enrollment);
     },
+    async relayEnrollmentStatus(device) {
+      const { send } = await scope(device);
+      return send("relay-status");
+    },
     async register(device) {
       const { signer, send } = await scope(device);
       return send("register", signer.enrollment);
@@ -58,7 +62,7 @@ export function createThresholdSharingClient({ origin = globalThis.location?.ori
       const { send, epoch } = await scope(device);
       const { targets } = await send("targets");
       const target = targets.find(r => r.deviceId === confirmed?.deviceId && r.subject === confirmed.subject &&
-        r.recipientPublic === confirmed.recipientPublic && r.vaultId === device.vaultId && r.epoch === epoch);
+        r.recipientPublic === confirmed.recipientPublic && r.proofKey === confirmed.proofKey && r.vaultId === device.vaultId && r.epoch === epoch);
       if (!target) throw Error("Verified sharing recipient changed");
       const sender = await createThresholdDeliverySender();
       const seal = await devices.prepareShare(device, target, sender.keyPair);
