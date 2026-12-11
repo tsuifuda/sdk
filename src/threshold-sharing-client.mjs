@@ -37,9 +37,13 @@ export function createThresholdSharingClient({ origin = globalThis.location?.ori
     return { signer, send, epoch };
   }
   return {
-    async requestRelayEnrollment(device) {
+    async requestRelayEnrollment(device, displayName) {
       const { signer, send } = await scope(device);
-      return send("relay-enroll", signer.enrollment);
+      return send("relay-enroll", displayName===undefined?signer.enrollment:[...signer.enrollment,displayName]);
+    },
+    async saveRelayDisplayName(device, displayName) {
+      const { send } = await scope(device);
+      return send("relay-name", [displayName]);
     },
     async relayEnrollmentStatus(device) {
       const { send } = await scope(device);
