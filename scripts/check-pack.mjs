@@ -18,7 +18,8 @@ try {
     for (const target of [types, source]) assert.ok(files.some(({ path }) => path === target.slice(2)), entry + ": " + target);
   }
   await writeFile(join(scratch, "package.json"), '{"name":"sdk-consumer-fixture","private":true,"type":"module"}\n');
-  execFileSync("npm", ["install", "--offline", "--no-save", "--ignore-scripts", "--no-audit", "--no-fund", join(scratch, filename)],
+  // npm ci caches tarballs, but a fresh consumer can still need registry metadata.
+  execFileSync("npm", ["install", "--no-save", "--ignore-scripts", "--no-audit", "--no-fund", join(scratch, filename)],
     { cwd: scratch, stdio: "inherit" });
   execFileSync(process.execPath, ["--input-type=module", "--eval", `
     import assert from "node:assert/strict";
