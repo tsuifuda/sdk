@@ -1,52 +1,69 @@
 {
-  "name": "@batakostudio/passkey-vault-sdk",
-  "version": "0.1.0",
+  "name": "@tsuifuda/sdk",
+  "version": "0.2.0-beta.1",
   "type": "module",
   "engines": {
     "node": ">=22.16"
   },
   "files": [
-    "src",
+    "LICENSE",
     "README.md",
-    "README.ja.md"
+    "README.ja.md",
+    "src/release.mjs",
+    "src/release.d.mts",
+    "src/crypto.mjs",
+    "src/passkey.mjs",
+    "src/threshold.mjs",
+    "src/threshold.d.mts",
+    "src/threshold-browser.mjs",
+    "src/threshold-browser.d.mts",
+    "src/threshold-delivery.mjs",
+    "src/threshold-device.mjs",
+    "src/threshold-owner-setup.mjs",
+    "src/threshold-recovery.mjs",
+    "src/threshold-restore-passkey.mjs",
+    "src/threshold-share-device.mjs",
+    "src/threshold-sharing-client.mjs",
+    "src/threshold-sharing-client.d.mts",
+    "src/threshold-sharing-request.mjs",
+    "src/threshold-unlock.mjs"
   ],
   "exports": {
     ".": {
-      "types": "./src/index.d.mts",
-      "import": "./src/index.mjs"
+      "types": "./src/release.d.mts",
+      "import": "./src/release.mjs"
     },
-    "./crypto": {
-      "types": "./src/crypto.d.mts",
-      "import": "./src/crypto.mjs"
+    "./threshold": {
+      "types": "./src/threshold.d.mts",
+      "import": "./src/threshold.mjs"
     },
-    "./passkey": {
-      "types": "./src/passkey.d.mts",
-      "import": "./src/passkey.mjs"
+    "./browser": {
+      "types": "./src/threshold-browser.d.mts",
+      "import": "./src/threshold-browser.mjs"
     },
-    "./relay": {
-      "types": "./src/relay.d.mts",
-      "import": "./src/relay.mjs"
-    },
-    "./lifecycle": {
-      "types": "./src/lifecycle.d.mts",
-      "import": "./src/lifecycle.mjs"
+    "./sharing": {
+      "types": "./src/threshold-sharing-client.d.mts",
+      "import": "./src/threshold-sharing-client.mjs"
     }
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "check:pack": "node scripts/check-pack.mjs"
   },
-  "description": "Browser-side field encryption, passkey key protection and a client for Passkey Vault Relay",
+  "description": "Field encryption with passkey-protected threshold decryption for web applications",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BatakoStudio/passkey-vault-sdk.git"
+    "url": "git+https://github.com/tsuifuda/sdk.git"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "tag": "beta",
+    "registry": "https://registry.npmjs.org/"
   },
   "license": "MIT",
   "dependencies": {
     "@hpke/core": "1.10.1",
     "@noble/curves": "2.0.1"
-  }
+  },
+  "homepage": "https://tsuifuda.batako.net/"
 }

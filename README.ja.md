@@ -1,12 +1,12 @@
-# Passkey Vault SDK
+# Tsuifuda Passkey Vault SDK
 
 [English](README.md) · 日本語
 
 **既存のDBで必要な項目だけを暗号化し、許可された人だけが必要なときにブラウザで読めるようにするSDKです。**
 
-氏名や連絡先など、保護したい項目を公開鍵で暗号化して保存します。受付日や対応状況はこれまでどおり一覧表示や絞り込みに使えます。ブラウザと復号支援サービス（[Passkey Vault Relay](https://github.com/BatakoStudio/passkey-vault-relay)）の両方がそろったときだけ、保存したデータを読めるようになります。端末だけでも、サービスだけでも開けません。
+氏名や連絡先など、保護したい項目を公開鍵で暗号化して保存します。受付日や対応状況はこれまでどおり一覧表示や絞り込みに使えます。ブラウザと復号支援サービス（[Passkey Vault Relay](https://github.com/tsuifuda/relay)）の両方がそろったときだけ、保存したデータを読めるようになります。端末だけでも、サービスだけでも開けません。
 
-> このREADMEは、端末とサービスが協力してデータを開く未公開の新方式（閾値復号）を説明しています。npmで公開中の [0.1.0](https://www.npmjs.com/package/@batakostudio/passkey-vault-sdk/v/0.1.0) はスタンドアローン版です。旧版で使った鍵や保存したデータは、新方式にそのまま移せません。
+> これは、端末とサービスが協力してデータを開く閾値復号のベータ版です。独立したセキュリティ監査は受けていません。npmで公開中の [0.1.0](https://www.npmjs.com/package/@batakostudio/passkey-vault-sdk/v/0.1.0) はスタンドアローン版です。旧版で使った鍵や保存したデータは、新方式にそのまま移せません。
 
 ## 仕組み
 
@@ -15,16 +15,22 @@
 3. **読む：** パスキーで本人確認し、復号支援サービスと協力して、ブラウザでデータを開きます。すべてのデータを単独で開ける鍵を、端末やサービスのどちらかに作る仕組みではありません。
 4. **利用を止める・復旧する：** 紛失した端末からの新たな復号を止められます。最新のバックアップファイルと、それと一緒に発行された復旧コードがあれば、保存済みのデータを書き換えずに新しい端末で閲覧を再開できます。バックアップファイルと復旧コードは別々に保管してください。
 
-## 現在のソースを試す
-
-Node.js 22.16以上が必要です。パスキー操作にはHTTPSと、WebAuthn PRF対応のブラウザ・認証器が必要です。閾値復号APIはまだnpmの安定した公開インターフェースとして提供していません。このリポジトリでSDKのテストを実行できます。
+## ベータ版を使う
 
 ```sh
-npm ci
-npm test
+npm install @tsuifuda/sdk@0.2.0-beta.1
 ```
 
-書き込み処理は [src/threshold.mjs](src/threshold.mjs) の `sealThresholdRecord(publicKey, recordId, plaintext)` が入口です。アプリ側でレコードIDと暗号文に含まれる `enc` を復号支援サービスに登録し、暗号文はアプリのDBに保存します。閲覧側は [src/threshold-browser.mjs](src/threshold-browser.mjs) の `createThresholdBrowserClient` を参照してください。構成とAPIは対応する [復号支援サービスのREADME](https://github.com/BatakoStudio/passkey-vault-relay) にあります。
+デプロイではバージョンを固定してください。Node.js 22.16以上と、HTTPSでWebAuthn PRFを使えるブラウザ・認証器が必要です。
+
+```js
+import { sealThresholdRecord } from "@tsuifuda/sdk";
+import { createThresholdBrowserClient } from "@tsuifuda/sdk/browser";
+```
+
+書き込み時は `sealThresholdRecord(publicKey, recordId, plaintext)` を使います。書き込み側だけに許可したサービスバインディングでレコードIDと返された `enc` を登録し、暗号文をアプリのDBに保存します。閲覧には、登録済み端末と対応する[復号支援サービス](https://github.com/tsuifuda/relay)が必要です。[問い合わせ管理デモ](https://github.com/tsuifuda/demo)の初期登録は検証用で、実データには流用しないでください。
+
+ソースでの確認は `npm ci`、`npm test`、`npm run check:pack` です。
 
 ## 守れる範囲
 

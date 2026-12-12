@@ -1,5 +1,6 @@
 import { prepareThresholdOwnerInstall } from "./threshold-owner-setup.mjs";
 import { readPasskeyPrf } from "./passkey.mjs";
+import { createThresholdShare } from "./threshold.mjs";
 import { signThresholdSharingRequest } from "./threshold-sharing-request.mjs";
 import { prepareThresholdDeviceShare } from "./threshold-share-device.mjs";
 import { p256 } from "@noble/curves/nist.js";
@@ -136,6 +137,42 @@ export function createThresholdBrowserStore(factory = globalThis.indexedDB) {
   }
 
   const devices = {
+    // Local bootstrap only: persist a new device share using the registration
+    // PRF output when available. Server authorization remains separate.
+    async beginInitialEnrollment({ vaultId, deviceId, label }, credentials = globalThis.navigator?.credentials) {
+      const key = keyFor(vaultId, deviceId);
+      const salt = crypto.getRandomValues(new Uint8Array(32));
+      const { credentialId, initialResult } = await newLocalPasskey({ deviceId, label }, credentials, salt);
+      const binding = { vaultId, deviceId, credentialId };
+      const save = async (protectedShare, publicShare) => {
+        const { privateKey, proofKey } = await createThresholdDeviceProof();
+        await run(factory, "readwrite", table => table.add({ credentialId, protectedShare, privateKey, proofKey }, key));
+        return { vaultId, deviceId, proofKey, publicShare };
+      };
+      if (initialResult === undefined || initialResult === null) {
+        let saving = false, complete = false;
+        return { state: "needs-verification", async finish(provider) {
+          if (saving || complete) throw Error("Initial enrollment already in progress or completed");
+          saving = true;
+          try {
+            const share = createThresholdShare();
+            const result = await save(await protectThresholdShare(binding, share.secret, provider), share.publicShare);
+            complete = true;
+            return result;
+          } finally { saving = false; }
+        } };
+      }
+      if (!(initialResult instanceof ArrayBuffer)) throw Error("Invalid passkey registration PRF");
+      const prf = new Uint8Array(initialResult);
+      let raw;
+      try {
+        if (prf.length !== 32) throw Error("Invalid passkey registration PRF");
+        const share = createThresholdShare();
+        raw = hexToBytes(share.secret);
+        const protectedShare = await protectThresholdShareWithPrf(binding, raw, salt, prf);
+        return { state: "ready", enrollment: await save(protectedShare, share.publicShare) };
+      } finally { raw?.fill(0); prf.fill(0); }
+    },
     async enroll({ vaultId, deviceId, credentialId, share }, credentials) {
       const key = keyFor(vaultId, deviceId);
       const protectedShare = await protectThresholdShare({ vaultId, deviceId, credentialId }, share, credentials);

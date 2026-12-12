@@ -1,35 +1,45 @@
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const scratch = await mkdtemp(join(tmpdir(), "vault-pack-"));
+const scratch = await mkdtemp(join(tmpdir(), "tsuifuda-sdk-pack-"));
 const sdk = fileURLToPath(new URL("../", import.meta.url));
 try {
-  const [{filename, files}] = JSON.parse(execFileSync("npm",
-    ["pack","--json","--offline","--pack-destination",scratch], {cwd:sdk, encoding:"utf8"}));
-  for (const readme of ["README.md", "README.ja.md"]) {
-    if (!files.some(({path}) => path === readme)) throw new Error("Missing from SDK tarball: " + readme);
+  const manifest = JSON.parse(await readFile(join(sdk, "package.json"), "utf8"));
+  const [{ filename, files, name, version }] = JSON.parse(execFileSync("npm",
+    ["pack", "--json", "--offline", "--ignore-scripts", "--pack-destination", scratch], { cwd: sdk, encoding: "utf8" }));
+  assert.equal(name, "@tsuifuda/sdk");
+  assert.equal(version, manifest.version);
+  assert.deepEqual(files.map(({ path }) => path).sort(), ["package.json", ...manifest.files].sort());
+  for (const [entry, { types, import: source }] of Object.entries(manifest.exports)) {
+    for (const target of [types, source]) assert.ok(files.some(({ path }) => path === target.slice(2)), entry + ": " + target);
   }
-  for (const {path} of files) {
-    if (!/^(?:README(?:\.ja)?\.md|package\.json|LICENSE(?:\.md)?|src\/(?:[a-z]+|threshold-(?:browser|delivery|device|recovery|refresh|restore-passkey|unlock))\.(?:mjs|d\.mts))$/.test(path)) {
-      throw new Error("Unexpected file in SDK tarball: " + path);
-    }
-  }
-  execFileSync("npm",["install","--offline","--no-save","--ignore-scripts","--no-audit","--no-fund",join(scratch,filename)],
-    {cwd:scratch, stdio:"inherit"});
-  execFileSync(process.execPath,["--input-type=module","--eval",`
+  await writeFile(join(scratch, "package.json"), '{"name":"sdk-consumer-fixture","private":true,"type":"module"}\n');
+  execFileSync("npm", ["install", "--offline", "--no-save", "--ignore-scripts", "--no-audit", "--no-fund", join(scratch, filename)],
+    { cwd: scratch, stdio: "inherit" });
+  execFileSync(process.execPath, ["--input-type=module", "--eval", `
     import assert from "node:assert/strict";
-    import { createRelayClient, newRecoveryKey } from "@batakostudio/passkey-vault-sdk";
-    import { createVaultVersion, encryptVaultRecord, decryptVaultRecord } from "@batakostudio/passkey-vault-sdk/lifecycle";
-    assert.equal(typeof createRelayClient,"function");
-    assert.equal(newRecoveryKey().length,32);
-    const key = await createVaultVersion();
-    const record = await encryptVaultRecord(key,"fixture:1","synthetic");
-    assert.equal(await decryptVaultRecord(key,"fixture:1",record),"synthetic");
-  `],{cwd:scratch, stdio:"inherit"});
-  console.log("Installed SDK tarball and exercised its public exports from an unrelated project");
+    import { createThresholdBrowserClient, createThresholdBrowserStore, createThresholdSharingClient, sealThresholdRecord } from "@tsuifuda/sdk";
+    import { combineThresholdPublicShares, createThresholdShare, makeThresholdContribution, openThresholdRecord } from "@tsuifuda/sdk/threshold";
+    import { createThresholdBrowserStore as store } from "@tsuifuda/sdk/browser";
+    import { createThresholdSharingClient as sharing } from "@tsuifuda/sdk/sharing";
+    assert.equal(createThresholdBrowserStore, store);
+    assert.equal(createThresholdSharingClient, sharing);
+    assert.equal(typeof createThresholdBrowserClient, "function");
+    assert.equal(typeof store().beginInitialEnrollment, "function");
+    const device = createThresholdShare(), relay = createThresholdShare();
+    const publicKey = combineThresholdPublicShares(device.publicShare, relay.publicShare);
+    const row = await sealThresholdRecord(publicKey, "sdk-consumer-fixture", "架空データ");
+    assert.equal(await openThresholdRecord(publicKey, "sdk-consumer-fixture", row, device.secret,
+      makeThresholdContribution(relay.secret, row.enc)), "架空データ");
+    await assert.rejects(openThresholdRecord(publicKey, "another-record", row, device.secret,
+      makeThresholdContribution(relay.secret, row.enc)));
+    await assert.rejects(import("@tsuifuda/sdk/lifecycle"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+  `], { cwd: scratch, stdio: "inherit" });
+  console.log("Installed the npm tarball and tested the public threshold exports from an unrelated project");
 } finally {
-  await rm(scratch,{recursive:true,force:true,maxRetries:3});
+  await rm(scratch, { recursive: true, force: true, maxRetries: 3 });
 }
