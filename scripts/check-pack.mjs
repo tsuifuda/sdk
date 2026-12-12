@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scratch = await mkdtemp(join(tmpdir(), "tsuifuda-sdk-pack-"));
-const sdk = fileURLToPath(new URL("../", import.meta.url));
+const sdk = process.env.SDK_PACK_SOURCE ? resolve(process.env.SDK_PACK_SOURCE) : fileURLToPath(new URL("../", import.meta.url));
 try {
   const manifest = JSON.parse(await readFile(join(sdk, "package.json"), "utf8"));
   const [{ filename, files, name, version }] = JSON.parse(execFileSync("npm",
@@ -39,6 +39,11 @@ try {
       makeThresholdContribution(relay.secret, row.enc)));
     await assert.rejects(import("@tsuifuda/sdk/lifecycle"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
   `], { cwd: scratch, stdio: "inherit" });
+  if (process.env.SDK_PACK_DESTINATION) {
+    const out = resolve(process.env.SDK_PACK_DESTINATION);
+    await mkdir(out, { recursive: true });
+    await copyFile(join(scratch, filename), join(out, filename));
+  }
   console.log("Installed the npm tarball and tested the public threshold exports from an unrelated project");
 } finally {
   await rm(scratch, { recursive: true, force: true, maxRetries: 3 });
